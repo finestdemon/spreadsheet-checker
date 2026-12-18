@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Spreadsheet Data Quality Checker</title>
+<meta name="claude:search" content="Data quality checker for Excel and CSV files. Finds outliers, manual cells among formulas, inconsistent formulas, bad dates, duplicates and rule violations, runs entirely in the browser, keeps a private history per user. Similar to a spreadsheet auditing tool.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdnjs.cloudflare.com https://static.cloudflareinsights.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="Upload an Excel or CSV file and get an instant data quality score, with every suspicious cell located and explained.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M16 6l9 3.4v6.6c0 5-3.6 8.6-9 10-5.4-1.4-9-5-9-10V9.4L16 6z' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M12 16l3 3 5-6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--tx:#0f172a;--mut:#64748b;--bd:#e2e8f0;--pri:#0f766e;--pri-d:#0b5a54;--soft:#e8f5f3;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.in,main,footer{max-width:1120px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.hero{background:radial-gradient(900px 320px at 85% -10%,#c9ece7 0,transparent 60%),linear-gradient(180deg,#fff 0%,var(--soft) 100%);border-bottom:1px solid var(--bd);padding:48px 0 40px}
+.hero .in{display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:center}
+h1{font-size:clamp(26px,4.2vw,42px);line-height:1.15;margin:0 0 14px;letter-spacing:-.8px}
+.hero p{margin:0 0 20px;color:var(--mut);font-size:17px;max-width:560px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pills span{background:#fff;border:1px solid var(--bd);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;color:var(--pri-d)}
+.prev{background:#fff;border:1px solid var(--bd);border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(15,118,110,.15)}
+.pv-h{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.pv-h small{display:block;color:var(--mut);font-size:12px}
+.ring{width:62px;height:62px;border-radius:50%;background:conic-gradient(var(--pri) 0 92%,var(--bd) 0);display:grid;place-items:center;position:relative;flex:none}
+.ring::after{content:"";position:absolute;inset:7px;background:#fff;border-radius:50%}
+.ring b{position:relative;z-index:1;font-size:19px}
+.pv-r{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--bd);font-size:13px;color:#334155}
+.pv-r i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px}
+.pv-r .bad{background:var(--bad)}.pv-r .warn{background:#f59e0b}
+main{padding-top:24px;padding-bottom:24px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:22px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.04)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+h2{font-size:17px;margin:0 0 12px}
+.mut{color:var(--mut);font-size:13px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,textarea,button{font:inherit;color:var(--tx);background:#fff;border:1px solid var(--bd);border-radius:10px;padding:9px 12px;max-width:100%}
+input,select,textarea{font-size:16px}
+input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px var(--soft)}
+textarea{width:100%;min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace}
+button{cursor:pointer;background:var(--pri);color:#fff;border:0;font-weight:600;transition:background .15s}
+button:hover{background:var(--pri-d)}
+button.sec{background:#fff;color:var(--tx);border:1px solid var(--bd)}
+button.sec:hover{background:var(--bg)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:190px;border:2px dashed #b8d9d4;background:var(--soft);border-radius:14px;padding:26px 18px;text-align:center;cursor:pointer;font-weight:600;color:var(--pri-d)}
+.drop::before{content:"↑";display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--pri);color:#fff;font-size:22px}
+.drop:hover,.drop.on{border-color:var(--pri);background:#d6eeea}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:14px;text-align:center;color:var(--mut);font-size:13px}
+.kpi b{display:block;font-size:26px;line-height:1.2;color:var(--tx)}
+.s-ok b{color:var(--ok)}.s-mid b{color:var(--warn)}.s-bad b{color:var(--bad)}
+.bg{height:6px;background:var(--bd);border-radius:6px;overflow:hidden;margin-top:16px}
+.bg i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.chip{background:#fff;color:var(--tx);border:1px solid var(--bd);padding:4px 12px;border-radius:999px;font-size:13px;font-weight:500}
+.chip:hover{background:var(--bg)}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.wrap{overflow-x:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--bd);text-align:start;vertical-align:top}
+th{background:var(--bg);font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--mut)}
+.tg{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--soft);color:var(--pri-d)}
+.hi{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--bd);font-size:14px}
+.hide{display:none}
+footer{padding-top:4px;padding-bottom:32px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--mut);font-size:13px}
+.lnk{background:none;color:var(--pri);padding:0;border:0;text-decoration:underline;font-weight:600}
+.lnk:hover{background:none;color:var(--pri-d)}
+.pb{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:760px;margin:0 auto;background:#fff;border:1px solid var(--bd);border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.18);z-index:20;padding:10px 14px}
+.pbr{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-size:13px;line-height:1.5;color:#334155}
+.pbb{display:flex;gap:8px}
+.pb button{padding:6px 12px;font-size:13px}
+.pbd{max-height:38vh;overflow:auto;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--bd)}
+.pbd h2{font-size:15px;margin:0 0 2px}
+#polB h3{font-size:13px;margin:12px 0 2px}
+#polB p{margin:0;font-size:13px;color:#334155}
+body.pbon{padding-bottom:120px}
+@media (max-width:860px){
+ .hero{padding:32px 0 28px}
+ .hero .in,.two{grid-template-columns:1fr}
+ .drop{min-height:150px}
+}
+@media (max-width:640px){
+ .card{padding:16px}
+ .cta{display:none}
+ .wrap{overflow:visible}
+ table,tbody,tr,td{display:block;width:100%}
+ thead{display:none}
+ tr{border:1px solid var(--bd);border-radius:12px;padding:8px 12px;margin-bottom:10px;background:#fff}
+ td{border:0;padding:3px 0;display:flex;gap:8px;word-break:break-word}
+ td[data-l]::before{content:attr(data-l);flex:0 0 64px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.4px;padding-top:2px}
+ input[type=file]{width:100%}
+}
+@media (min-width:900px){input,select{font-size:15px}textarea{font-size:13.5px}}
+@media (pointer:coarse){button,input:not([type=file]),select{min-height:44px}.chip{min-height:36px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="hero"><div class="in">
+  <div><h1 data-i="h1"></h1><p data-i="sub"></p>
+  <div class="pills"><span data-i="f1"></span><span data-i="f2"></span><span data-i="f3"></span></div></div>
+  <div class="prev" aria-hidden="true">
+    <div class="pv-h"><div class="ring"><b>92</b></div><div><strong>Data quality</strong><small>sales_q3.xlsx · 4,812 rows</small></div></div>
+    <div class="pv-r"><i class="bad"></i><span>Cell D7 looks hand-typed while the rest of “Total” are formulas</span></div>
+    <div class="pv-r"><i class="warn"></i><span>Cell B8 is 950, more than 10× the median (11)</span></div>
+    <div class="pv-r"><i class="warn"></i><span>Cell E5 is 150, outside the allowed range (0..100)</span></div>
+  </div>
+</div></section>
+<main>
+  <section class="card" id="start">
+    <div class="two">
+      <div><h2 data-i="up"></h2>
+        <label class="drop" id="drop"><span data-i="drop"></span><input id="file" type="file" accept=".xlsx,.xls,.csv" class="hide"></label></div>
+      <div><h2 data-i="rules"></h2>
+        <textarea id="rules" data-p="rulesPh" spellcheck="false"></textarea>
+        <div class="bar" style="margin-top:10px"><label class="mut"><span data-i="factor"></span> <input id="factor" type="number" min="2" max="1000" value="10" style="width:90px"></label></div></div>
+    </div>
+    <div class="bg"><i id="pg"></i></div><div class="mut" id="st" aria-live="polite"></div>
+  </section>
+  <section class="card hide" id="res">
+    <div class="grid" id="kpis"></div>
+    <div class="chips" id="chips"></div>
+    <div class="bar"><input id="q" data-p="search"><button class="sec" id="exp" data-i="export"></button></div>
+    <div class="wrap"><table><thead><tr><th data-i="sheet"></th><th data-i="cell"></th><th data-i="type"></th><th data-i="msg"></th></tr></thead><tbody id="tb"></tbody></table></div>
+    <button class="sec" id="more" data-i="more" style="margin-top:10px"></button>
+  </section>
+  <section class="card">
+    <h2 data-i="cmp"></h2>
+    <div class="bar"><label class="mut"><span data-i="cmpA"></span> <input type="file" id="fa" accept=".xlsx,.xls,.csv"></label><label class="mut"><span data-i="cmpB"></span> <input type="file" id="fb" accept=".xlsx,.xls,.csv"></label><button id="cr" data-i="cmpRun"></button></div>
+    <ul id="co"></ul>
+  </section>
+  <section class="card">
+    <div class="bar" style="justify-content:space-between"><h2 data-i="hist"></h2><button class="sec" id="hc" data-i="clear"></button></div>
+    <div id="hl"></div>
+  </section>
+</main>
+<footer><button class="lnk" id="pl" data-i="polLink"></button><span>© <span id="yr"></span></span></footer>
+<div class="pb hide" id="pb" role="region" aria-label="Privacy notice">
+  <div class="pbd hide" id="pbd"><h2 id="polT"></h2><div id="polB"></div></div>
+  <div class="pbr"><span data-i="pbText"></span><span class="pbb"><button class="sec" id="pd" data-i="polMore"></button><button id="ok" data-i="accept"></button></span></div>
+</div>
+<script>(function(){var u=["xlsx.full.min.js","https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js","https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"],i=0;function n(){if(window.XLSX||i>=u.length)return;var s=document.createElement("script");s.src=u[i++];s.onload=function(){if(!window.XLSX)n()};s.onerror=n;document.head.appendChild(s)}n()})();</script>
+<script>
+"use strict";
+const T={
+en:{title:"Spreadsheet Data Quality Checker",tag:"Audit Excel and CSV files and catch errors before they reach your reports",priv:"🔒 Your file is processed in your browser only and is never uploaded",user:"Workspace name",drop:"Tap to choose a file (xlsx / xls / csv) or drop it here",rules:"Validation rules (one per line)",rulesPh:"Discount %: 0..100\nQuantity: required\nOrder date < Delivery date",factor:"Outlier limit (× median)",score:"Data quality",sheets:"Sheets",rows:"Rows",cols:"Columns",issues:"Issues",all:"All",search:"Search…",sheet:"Sheet",cell:"Cell",type:"Type",msg:"Issue",more:"Show more",none:"✅ No issues found",hist:"Your scan history (stored on this device)",clear:"Clear history",noHist:"No history yet",cmp:"Compare two files (before / after transfer)",cmpA:"Before",cmpB:"After",cmpRun:"Compare",export:"Export CSV",big:"File is over the {0} MB limit for this device; split it or use a more powerful device",err:"Could not read the file",work:"Analyzing…",done:"Scan complete",
+t:{outlier:"Outlier",manual:"Manual",formula:"Formula",date:"Date",order:"Order",rule:"Rule",empty:"Empty",dup:"Duplicate",mixed:"Mixed type",missing:"Missing"},
+m:{outlier:"Cell {0} in “{1}” is {2}, more than {4}× the median ({3})",manual:"Cell {0} looks hand-typed while the rest of “{1}” are formulas",formula:"Cell {0} uses {2}, which differs from the pattern of “{1}”",date:"Cell {0} in “{1}” has an implausible date: {2}",order:"Cell {0}: “{1}” is before “{2}”",rule:"Cell {0}: value {2} is outside the allowed range ({3}..{4}) in “{1}”",empty:"Cell {0} is empty but “{1}” is required",dup:"Row {0} duplicates row {1}",mixed:"Cell {0} in “{1}” is text among numbers",missing:"Column “{0}”: {1}% of cells are empty"},
+c:{rows:"Row count: {0} → {1}",cols:"Column count: {0} → {1}",head:"Header of column {0}: “{1}” → “{2}”",sum:"Sum of “{0}”: {1} → {2}",cell:"Cell {0}: {1} → {2}",ok:"✅ The files match"}},
+};
+const $=id=>document.getElementById(id);
+const fmt=(s,a)=>s.replace(/\{(\d)\}/g,(_,i)=>a[+i]);
+const sget=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
+const sset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+
+const X={
+en:{h1:"Catch spreadsheet errors before they reach your reports",sub:"Upload an Excel or CSV file and get an instant quality score, with every suspicious cell located and explained.",f1:"Excel and CSV files",f2:"Custom validation rules",f3:"Before / after comparison",up:"Check a file",hist:"Recent scans",polLink:"Privacy & Terms",accept:"Got it",polTitle:"Privacy & Terms of Use",polDate:"Last updated: December 2026",pbText:"We don’t upload your files. Your scan history stays in your browser. Results are automated and provided as is.",polMore:"Full policy"},
+};
+for(const k in X)Object.assign(T[k],X[k]);
+Object.assign(T.en,{err:"Could not read the file. It may be password-protected or damaged.",libErr:"A required component failed to load. Check your connection and reload the page.",badType:"Please choose an .xlsx, .xls or .csv file.",cta:"Check a file"});
+T.en.t.big="Too large";T.en.m.big="Sheet “{0}” is too large to analyze in the browser and was skipped";
+const P={
+en:[["Your files stay on your device","This site checks your spreadsheets entirely inside your web browser. Your files, and the data in them, are not uploaded to, sent to, or stored on our servers."],
+["What is saved on your device","To work properly, the site saves a few items in your browser’s local storage: a note that you have seen this notice, and a history of your recent scans (file name, date, quality score and number of issues). File contents are never saved. You can clear the history with the “Clear history” button, or by clearing the site data in your browser."],
+["Visit statistics and technical services","We may count visits using Cloudflare Web Analytics, which does not use cookies and does not track individual visitors. Our hosting provider, and the content delivery network that serves the spreadsheet-reading library (cdnjs), may process technical data such as your IP address when the page loads."],
+["No accounts, no selling of data","There are no accounts on this site. We do not sell or share personal data, and we do not use your files for advertising or to train any model."],
+["Accuracy and responsibility","Results are produced by automated rules and may miss errors or flag data that is correct. This site is provided “as is”, without warranties of any kind. Please verify important results yourself. You are responsible for your data and for any decisions made using the results. Do not upload files that you do not have the right to use."]],
+};
+function renderPolicy(){
+  const L=T[lang],b=$("polB");
+  $("polT").textContent=L.polTitle;b.textContent="";
+  (P[lang]||P.en).forEach(([h,t])=>{
+    const e=document.createElement("h3");e.textContent=h;
+    const p=document.createElement("p");p.textContent=t;b.append(e,p);
+  });
+  const d=document.createElement("p");d.className="mut";d.style.marginTop="14px";d.textContent=L.polDate;b.append(d);
+}
+function openPolicy(){renderPolicy();showBar();$("pbd").classList.remove("hide")}
+let lang="en",last=null,filt="all",shown=100;
+if(!T[lang])lang="en";
+
+function applyLang(){
+  const L=T[lang];
+  document.documentElement.lang="en";
+  document.querySelectorAll("[data-i]").forEach(e=>{e.textContent=L[e.dataset.i]});
+  document.querySelectorAll("[data-p]").forEach(e=>{e.placeholder=L[e.dataset.p]});
+  if(last)render();renderHist();renderPolicy();
+}
+
+const tick=()=>new Promise(r=>setTimeout(r));
+let lastT=0;const maybeTick=async()=>{const n=performance.now();if(n-lastT>40){await tick();lastT=performance.now()}};
+const prog=(p,t)=>{$("pg").style.width=p+"%";$("st").textContent=t||""};
+const colL=n=>{let t="";n++;while(n>0){const m=(n-1)%26;t=String.fromCharCode(65+m)+t;n=Math.floor((n-1)/26)}return t};
+const REF=/(?<![A-Za-z_.\d])\$?([A-Z]{1,3})\$?(\d+)(?![\d(A-Za-z_])/g;
+const relPat=(f,r,c)=>f.slice(0,4000).replace(/(?:'[^']*'|[A-Za-z_][\w.]*)!/g,"S!").replace(REF,(_,cl,rw)=>"C["+(XLSX.utils.decode_col(cl)-c)+"]R["+(+rw-1-r)+"]");
+const isNum=v=>typeof v==="number"&&isFinite(v);
+const dstr=d=>d.toISOString().slice(0,10);
+
+const MOBILE=/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)||matchMedia("(pointer:coarse)").matches;
+const MAXMB=MOBILE?40:150,MAXCSV=MOBILE?300:2048;
+async function readFile(f){
+  if(f.size>MAXMB*1048576)throw new Error("big:"+MAXMB);
+  const buf=await f.arrayBuffer();
+  return XLSX.read(buf,{type:"array",cellFormula:true,cellDates:true});
+}
+function parseRules(txt){
+  const R={cols:new Map(),req:new Set(),ord:[]};
+  txt.split("\n").slice(0,200).forEach(l=>{
+    l=l.trim();if(!l)return;
+    if(l.includes("<")){const [a,b]=l.split("<");R.ord.push([a.trim(),b.trim()]);return}
+    const i=l.lastIndexOf(":");if(i<1)return;
+    const k=l.slice(0,i).trim(),v=l.slice(i+1).trim();
+    if(/^required$/i.test(v))R.req.add(k);
+    else{const m=v.match(/^(-?\d+(?:\.\d+)?)?\s*\.\.\s*(-?\d+(?:\.\d+)?)?$/);if(m)R.cols.set(k,[m[1]===undefined?null:+m[1],m[2]===undefined?null:+m[2]])}
+  });
+  return R;
+}
+
+async function analyze(wb,R,factor,isCsv){
+  const out=[];let rows=0,cols=0,total=wb.SheetNames.length;
+  const add=(sheet,cell,type,p)=>{if(out.length<5000)out.push({sheet,cell,type,p});else out.over=true;};
+  for(let s=0;s<total;s++){
+    const name=wb.SheetNames[s],ws=wb.Sheets[name];
+    if(!ws||!ws["!ref"])continue;
+    const rg=XLSX.utils.decode_range(ws["!ref"]);
+    if((rg.e.r-rg.s.r+1)*(rg.e.c-rg.s.c+1)>25e6){add(name,"A1","big",[name]);continue}
+    const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:true});
+    const n=a.length,w=rg.e.c-rg.s.c+1;rows+=Math.max(0,n-1);cols+=w;
+    const hd=[],byName=new Map();
+    for(let j=0;j<w;j++){const h=a[0]&&a[0][j]!=null?String(a[0][j]):colL(rg.s.c+j);hd.push(h);byName.set(h,j)}
+    const addr=(i,j)=>colL(rg.s.c+j)+(rg.s.r+i+1);
+    for(let j=0;j<w;j++){
+      prog(Math.round((s+j/w)/total*90),T[lang].work);await maybeTick();
+      const h=hd[j],fs=[];let empty=0,nums=[],strs=[],dates=[];
+      for(let i=1;i<n;i++){
+        const v=a[i]?a[i][j]:null;
+        let f=null;
+        if(!isCsv){const c=ws[XLSX.utils.encode_cell({r:rg.s.r+i,c:rg.s.c+j})];if(c&&c.f)f=c.f}
+        if(f){fs.push([i,f]);continue}
+        if(v===null||v===""){empty++;continue}
+        if(isNum(v))nums.push([i,v]);
+        else if(v instanceof Date)dates.push([i,v]);
+        else strs.push(i);
+      }
+      const filled=n-1-empty;
+      if(n>1&&empty/(n-1)>0.3&&empty<n-1)add(name,colL(rg.s.c+j),"missing",[h,Math.round(empty/(n-1)*100)]);
+      if(R.req.has(h))for(let i=1;i<n;i++){const v=a[i]?a[i][j]:null;if(v===null||v==="")add(name,addr(i,j),"empty",[addr(i,j),h])}
+      // outliers
+      if(nums.length>=5){
+        const arr=Float64Array.from(nums,x=>x[1]).sort();const med=arr[arr.length>>1];
+        if(med>0)for(const [i,v] of nums)if(v>factor*med)add(name,addr(i,j),"outlier",[addr(i,j),h,v,med,factor]);
+      }
+      // rules
+      const rr=R.cols.get(h);
+      if(rr)for(const [i,v] of nums)if((rr[0]!==null&&v<rr[0])||(rr[1]!==null&&v>rr[1]))add(name,addr(i,j),"rule",[addr(i,j),h,v,rr[0]===null?"…":rr[0],rr[1]===null?"…":rr[1]]);
+      // mixed
+      if(nums.length&&strs.length&&Math.min(nums.length,strs.length)/filled<0.1){
+        const minor=strs.length<nums.length?strs:nums.map(x=>x[0]);
+        minor.slice(0,20).forEach(i=>add(name,addr(i,j),"mixed",[addr(i,j),h]));
+      }
+      // formulas
+      if(fs.length>=3&&fs.length/filled>=0.6){
+        const fi=new Set(fs.map(x=>x[0]));
+        for(let i=1;i<n;i++){const v=a[i]?a[i][j]:null;if(v!==null&&v!==""&&!fi.has(i))add(name,addr(i,j),"manual",[addr(i,j),h])}
+        const cnt=new Map(),pats=fs.map(([i,f])=>{const p=relPat(f,rg.s.r+i,rg.s.c+j);cnt.set(p,(cnt.get(p)||0)+1);return [i,f,p]});
+        let best=null,bc=0;cnt.forEach((c,p)=>{if(c>bc){bc=c;best=p}});
+        pats.forEach(([i,f,p])=>{if(p!==best)add(name,addr(i,j),"formula",[addr(i,j),h,"="+f])});
+      }
+      // dates
+      if(dates.length&&dates.length/filled>0.6){
+        const max=Date.now()+5*365*864e5;
+        dates.forEach(([i,d])=>{const y=d.getFullYear();if((y>=1900&&y<1990)||d.getTime()>max)add(name,addr(i,j),"date",[addr(i,j),h,dstr(d)])});
+      }
+    }
+    // date order rules
+    for(const [x,y] of R.ord){
+      const jx=byName.get(x),jy=byName.get(y);if(jx===undefined||jy===undefined)continue;
+      for(let i=1;i<n;i++){const dx=a[i]&&a[i][jx],dy=a[i]&&a[i][jy];if(dx instanceof Date&&dy instanceof Date&&dy<dx)add(name,addr(i,jy),"order",[addr(i,jy),y,x])}
+    }
+    // duplicates
+    const seen=new Map();
+    for(let i=1;i<n;i++){
+      const r=a[i];if(!r||r.every(v=>v===null||v===""))continue;
+      const k=h53(JSON.stringify(r));
+      if(seen.has(k))add(name,"A"+(rg.s.r+i+1),"dup",[rg.s.r+i+1,seen.get(k)]);else seen.set(k,rg.s.r+i+1);
+      if(i%50000===0)await tick();
+    }
+  }
+  const pen=out.length/Math.max(1,rows*Math.max(1,cols))*1000;
+  return {out,rows,cols,sheets:total,score:Math.max(0,Math.round(100-Math.min(100,pen))),over:!!out.over};
+}
+
+/* streaming CSV: the file is never fully loaded in memory */
+async function streamCsv(file,onRow,onProg){
+  const CH=1048576;
+  const head=new TextDecoder().decode(new Uint8Array(await file.slice(0,65536).arrayBuffer()));
+  const dec=new TextDecoder(head.slice(0,-4).includes("\ufffd")?"windows-1256":"utf-8");
+  let row=[],f="",q=false,pq=false,d=null;
+  const endRow=()=>{row.push(f);f="";const r=row;row=[];onRow(r)};
+  const feed=s=>{
+    if(d===null&&s){const h=s.split("\n")[0];d=[",",";","\t"].map(c=>[h.split(c).length,c]).sort((x,y)=>y[0]-x[0])[0][1]}
+    for(let k=0;k<s.length;k++){
+      const ch=s[k];
+      if(pq){pq=false;if(ch==='"'){f+='"';q=true;continue}}
+      if(q){if(ch==='"'){q=false;pq=true}else f+=ch;continue}
+      if(ch==='"'&&f==="")q=true;
+      else if(ch===d){row.push(f);f=""}
+      else if(ch==="\n")endRow();
+      else if(ch!=="\r")f+=ch;
+    }
+  };
+  for(let off=0;off<file.size;off+=CH){
+    feed(dec.decode(new Uint8Array(await file.slice(off,off+CH).arrayBuffer()),{stream:true}));
+    onProg(Math.min(1,(off+CH)/file.size));
+  }
+  feed(dec.decode());
+  if(f!==""||row.length)endRow();
+}
+const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return 4294967296*(2097151&b)+(a>>>0)};
+async function analyzeCsv(file,R,factor){
+  const out=[];let over=false,hd=null,st=[],rows=0,ri=0,ordI=[];
+  const add=(cell,type,p)=>{if(out.length<5000)out.push({sheet:file.name,cell,type,p});else over=true};
+  const NUM=/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/,ISO=/^\d{4}-\d{2}-\d{2}/,maxY=new Date().getFullYear()+5,seen=new Map();
+  await streamCsv(file,row=>{
+    ri++;
+    if(ri===1){hd=row.map((h,j)=>h||colL(j));st=hd.map(h=>({e:0,n:0,res:[],rr:R.cols.get(h),req:R.req.has(h),med:0}));ordI=R.ord.map(([x,y])=>[hd.indexOf(x),hd.indexOf(y),y]).filter(z=>z[0]>=0&&z[1]>=0);return}
+    if(row.length===1&&row[0]==="")return;
+    rows++;
+    for(let j=0;j<hd.length;j++){
+      const v=row[j],s=st[j],c=colL(j)+ri;
+      if(v===undefined||v===""){s.e++;if(s.req)add(c,"empty",[c,hd[j]]);continue}
+      if(NUM.test(v)){const x=+v;s.n++;
+        if(s.res.length<20000)s.res.push(x);else{const k=Math.floor(Math.random()*s.n);if(k<20000)s.res[k]=x}
+        if(s.rr&&((s.rr[0]!==null&&x<s.rr[0])||(s.rr[1]!==null&&x>s.rr[1])))add(c,"rule",[c,hd[j],x,s.rr[0]===null?"…":s.rr[0],s.rr[1]===null?"…":s.rr[1]]);
+      }else if(ISO.test(v)){const y=+v.slice(0,4);if(y<1990||y>maxY)add(c,"date",[c,hd[j],v.slice(0,10)])}
+    }
+    for(const [a,b,y] of ordI){const x=row[a],z=row[b];if(x&&z&&ISO.test(x)&&ISO.test(z)&&z.slice(0,10)<x.slice(0,10))add(colL(b)+ri,"order",[colL(b)+ri,y,hd[a]])}
+    if(seen.size<1e6){const k=h53(row.join("\u0001"));if(seen.has(k))add("A"+ri,"dup",[ri,seen.get(k)]);else seen.set(k,ri)}
+  },q=>prog(Math.round(q*50),T[lang].work));
+  if(!hd)throw new Error("empty");
+  st.forEach((s,j)=>{
+    if(rows&&s.e/rows>0.3&&s.e<rows)add(colL(j),"missing",[hd[j],Math.round(s.e/rows*100)]);
+    if(s.n>=5){const a=Float64Array.from(s.res).sort();s.med=a[a.length>>1]}
+  });
+  const cand=st.map((s,j)=>s.n>=5&&s.med>0?j:-1).filter(j=>j>=0);
+  if(cand.length){let r2=0;
+    await streamCsv(file,row=>{r2++;if(r2===1)return;for(const j of cand){const v=row[j];if(v&&NUM.test(v)){const x=+v;if(x>factor*st[j].med){const c=colL(j)+r2;add(c,"outlier",[c,hd[j],x,st[j].med,factor])}}}},q=>prog(50+Math.round(q*48),T[lang].work));
+  }
+  const cols=hd.length,pen=out.length/Math.max(1,rows*Math.max(1,cols))*1000;
+  return {out,rows,cols,sheets:1,score:Math.max(0,Math.round(100-Math.min(100,pen))),over};
+}
+function msg(a){return fmt(T[lang].m[a.type],a.p.map(String))}
+function render(){
+  const L=T[lang],r=last;
+  $("res").classList.remove("hide");
+  const k=$("kpis");k.textContent="";
+  [[L.score,r.score+"/100"],[L.sheets,r.sheets],[L.rows,r.rows.toLocaleString()],[L.cols,r.cols],[L.issues,r.out.length.toLocaleString()+(r.over?"+":"")]].forEach(([a,b],ix)=>{
+    const d=document.createElement("div");d.className="kpi"+(ix===0?(r.score>=90?" s-ok":r.score>=70?" s-mid":" s-bad"):"");const x=document.createElement("b");x.textContent=b;d.append(x,a);k.append(d)});
+  const cnt={};r.out.forEach(o=>cnt[o.type]=(cnt[o.type]||0)+1);
+  const ch=$("chips");ch.textContent="";
+  [["all",L.all+" ("+r.out.length+")"],...Object.keys(cnt).map(t=>[t,L.t[t]+" ("+cnt[t]+")"])].forEach(([t,txt])=>{
+    const b=document.createElement("button");b.className="chip"+(filt===t?" on":"");b.textContent=txt;b.onclick=()=>{filt=t;shown=100;render()};ch.append(b)});
+  const q=$("q").value.trim().toLowerCase();
+  const rowsF=r.out.filter(o=>(filt==="all"||o.type===filt)&&(!q||msg(o).toLowerCase().includes(q)));
+  const tb=$("tb");tb.textContent="";
+  if(!rowsF.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.textContent=L.none;tr.append(td);tb.append(tr)}
+  rowsF.slice(0,shown).forEach(o=>{
+    const tr=document.createElement("tr");
+    [o.sheet,o.cell,L.t[o.type]||o.type,msg(o)].forEach((v,i)=>{const td=document.createElement("td");td.dataset.l=[L.sheet,L.cell,L.type,L.msg][i];if(i===2){const s=document.createElement("span");s.className="tg";s.textContent=v;td.append(s)}else td.textContent=v;tr.append(td)});
+    tb.append(tr)});
+  $("more").classList.toggle("hide",rowsF.length<=shown);
+}
+$("q").oninput=()=>{shown=100;if(last)render()};
+$("more").onclick=()=>{shown+=200;render()};
+
+function safeCell(v){v=String(v);return /^[=+\-@\t\r]/.test(v)?"'"+v:v}
+$("exp").onclick=()=>{
+  if(!last)return;
+  const L=T[lang],lines=[[L.sheet,L.cell,L.type,L.msg]].concat(last.out.map(o=>[o.sheet,o.cell,L.t[o.type],msg(o)]));
+  const csv="\ufeff"+lines.map(r=>r.map(c=>'"'+safeCell(c).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const u=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");
+  a.href=u;a.download="data-quality-report.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
+};
+
+function hist(){try{const h=JSON.parse(sget("dg_hist","[]"));return Array.isArray(h)?h.slice(-50):[]}catch(e){return[]}}
+function renderHist(){
+  const L=T[lang],box=$("hl");box.textContent="";const h=hist();
+  if(!h.length){box.textContent=L.noHist;return}
+  h.slice().reverse().forEach(x=>{
+    const d=document.createElement("div");d.className="hi";
+    const a=document.createElement("span");a.textContent=String(x.n).slice(0,80);
+    const b=document.createElement("span");b.className="mut";
+    b.textContent=new Date(x.t).toLocaleString(lang)+" · "+x.score+"/100 · "+x.i+" "+L.issues;
+    d.append(a,b);box.append(d)});
+}
+$("hc").onclick=()=>{sset("dg_hist","[]");renderHist()};
+
+let busy=false;
+async function run(file){
+  if(!file||busy)return;
+  busy=true;
+  try{
+    if(!/\.(xlsx|xls|csv)$/i.test(file.name))throw new Error("type");
+    if(typeof XLSX==="undefined"&&!/\.csv$/i.test(file.name))throw new Error("lib");
+    prog(2,T[lang].work);filt="all";shown=100;
+    const R=parseRules($("rules").value),f=Math.min(1000,Math.max(2,+$("factor").value||10));
+    if(/\.csv$/i.test(file.name)){if(file.size>MAXCSV*1048576)throw new Error("big:"+MAXCSV);last=await analyzeCsv(file,R,f)}
+    else last=await analyze(await readFile(file),R,f,false);
+    prog(100,T[lang].done);render();
+    const h=hist();h.push({t:Date.now(),n:file.name,score:last.score,i:last.out.length});
+    sset("dg_hist",JSON.stringify(h.slice(-50)));renderHist();
+  }catch(e){const m=e&&e.message||"";prog(0,/^big:/.test(m)?fmt(T[lang].big,[m.slice(4)]):m==="lib"?T[lang].libErr:m==="type"?T[lang].badType:T[lang].err)}
+  finally{busy=false;$("file").value=""}
+}
+$("file").onchange=e=>run(e.target.files[0]);
+const dz=$("drop");
+["dragover","dragenter"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("on")}));
+["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("on")}));
+dz.addEventListener("drop",e=>run(e.dataTransfer.files[0]));
+["dragover","drop"].forEach(ev=>window.addEventListener(ev,e=>e.preventDefault()));
+
+$("cr").onclick=async()=>{
+  const fa=$("fa").files[0],fb=$("fb").files[0],ul=$("co");ul.textContent="";if(!fa||!fb)return;
+  const C=T[lang].c,li=t=>{const e=document.createElement("li");e.textContent=t;ul.append(e)};
+  try{
+    const g=async f=>{const wb=await readFile(f),ws=wb.Sheets[wb.SheetNames[0]];if(!ws||!ws["!ref"])return [];const rg=XLSX.utils.decode_range(ws["!ref"]);if((rg.e.r-rg.s.r+1)*(rg.e.c-rg.s.c+1)>25e6)throw new Error("big");return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:true})};
+    const A=await g(fa),B=await g(fb),notes=[],H1=A[0]||[],H2=B[0]||[];
+    if(A.length!==B.length)notes.push(fmt(C.rows,[A.length,B.length]));
+    const wid=M=>M.reduce((m,r)=>Math.max(m,r.length),0),wa=wid(A),wb2=wid(B);
+    if(wa!==wb2)notes.push(fmt(C.cols,[wa,wb2]));
+    const rn=Math.min(A.length,B.length),cn=Math.min(wa,wb2);
+    for(let j=0;j<cn;j++){
+      if(String(H1[j])!==String(H2[j]))notes.push(fmt(C.head,[colL(j),H1[j],H2[j]]));
+      let sa=0,sb=0;A.slice(1).forEach(r=>{if(isNum(r[j]))sa+=r[j]});B.slice(1).forEach(r=>{if(isNum(r[j]))sb+=r[j]});
+      if(Math.abs(sa-sb)>1e-9)notes.push(fmt(C.sum,[H1[j],sa,sb]));
+    }
+    let cd=0;
+    for(let i=1;i<rn&&cd<100;i++)for(let j=0;j<cn&&cd<100;j++){const x=A[i][j],y=B[i][j];if(String(x)!==String(y)){cd++;notes.push(fmt(C.cell,[colL(j)+(i+1),x,y]))}}
+    if(!notes.length)notes.push(C.ok);
+    notes.forEach(li);
+  }catch(e){li(T[lang].err)}
+};
+applyLang();
+$("pl").onclick=openPolicy;
+function showBar(){$("pb").classList.remove("hide");document.body.classList.add("pbon")}
+$("pd").onclick=()=>{renderPolicy();$("pbd").classList.toggle("hide")};
+$("ok").onclick=()=>{$("pb").classList.add("hide");document.body.classList.remove("pbon");sset("dg_ok","1")};
+$("yr").textContent=new Date().getFullYear();
+if(sget("dg_ok","")!=="1")showBar();
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://spreadsheet-checker.moh-w85c5.workers.dev/sitemap.xml
